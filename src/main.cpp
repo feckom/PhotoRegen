@@ -277,6 +277,17 @@ static void LayoutControls(int width, int height) {
     MoveWindow(g_hStatus, 236, height - statusH, std::max(100, width - 244), 22, TRUE);
 }
 
+// Shows the input photo in the left panel and reports a decoding failure.
+static void LoadInputImage(const std::wstring& path) {
+    SetWindowTextW(g_hEditInput, path.c_str());
+    if (CanvasSetInputImage(g_hCanvas, path)) {
+        AppendLog(L"[UI] Loaded input image: " + path);
+    } else {
+        AppendLog(L"[UI ERROR] Cannot decode image: " + path);
+        SetStatus(L"Cannot display the input image");
+    }
+}
+
 static void OnBrowseInput() {
     wchar_t file[MAX_PATH] = {};
     OPENFILENAMEW ofn = {};
@@ -287,9 +298,7 @@ static void OnBrowseInput() {
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
     if (GetOpenFileNameW(&ofn)) {
-        SetWindowTextW(g_hEditInput, file);
-        CanvasSetInputImage(g_hCanvas, file);
-        PostLog(L"[UI] Loaded input image: " + std::wstring(file));
+        LoadInputImage(file);
     }
 }
 
@@ -655,9 +664,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         HDROP hDrop = reinterpret_cast<HDROP>(wParam);
         wchar_t path[MAX_PATH] = {};
         if (DragQueryFileW(hDrop, 0, path, MAX_PATH)) {
-            SetWindowTextW(g_hEditInput, path);
-            CanvasSetInputImage(g_hCanvas, path);
-            AppendLog(L"[UI] Dropped input image: " + std::wstring(path));
+            LoadInputImage(path);
         }
         DragFinish(hDrop);
         return 0;

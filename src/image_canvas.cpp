@@ -1,5 +1,6 @@
 #include "image_canvas.h"
 #include <gdiplus.h>
+#include <wincodec.h>
 #include <memory>
 #include <algorithm>
 
@@ -214,60 +215,62 @@ HWND CreateImageCanvas(HWND parent, int id, int x, int y, int w, int h) {
     );
 }
 
+// Decodes through WIC (PNG, JPEG, BMP, WEBP, ...) into an in-memory bitmap, so the file is not kept open.
 static std::unique_ptr<Image> LoadImageWithoutLock(const std::wstring& path) {
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                               nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE) return nullptr;
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IWICImagingFactory* factory = nullptr;
+    IWICBitmapDecoder* decoder = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICFormatConverter* converter = nullptr;
+    std::unique_ptr<Bitmap> bmp;
+    UINT w = 0, h = 0;
 
-    LARGE_INTEGER fileSize = {};
-    if (!GetFileSizeEx(hFile, &fileSize) || fileSize.QuadPart <= 0 || fileSize.QuadPart > 256LL * 1024 * 1024) {
-        CloseHandle(hFile);
-        return nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&factory))) &&
+        SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+                                                     WICDecodeMetadataCacheOnDemand, &decoder)) &&
+        SUCCEEDED(decoder->GetFrame(0, &frame)) &&
+        SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+        SUCCEEDED(converter->Initialize(frame, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone,
+                                        nullptr, 0.0, WICBitmapPaletteTypeCustom)) &&
+        SUCCEEDED(converter->GetSize(&w, &h)) && w > 0 && h > 0) {
+        bmp = std::make_unique<Bitmap>(static_cast<INT>(w), static_cast<INT>(h), PixelFormat32bppPARGB);
+        BitmapData data = {};
+        Rect rect(0, 0, static_cast<INT>(w), static_cast<INT>(h));
+        if (bmp->LockBits(&rect, ImageLockModeWrite, PixelFormat32bppPARGB, &data) == Ok) {
+            const HRESULT hr = converter->CopyPixels(nullptr, data.Stride, data.Stride * h,
+                                                     static_cast<BYTE*>(data.Scan0));
+            bmp->UnlockBits(&data);
+            if (FAILED(hr)) bmp.reset();
+        } else {
+            bmp.reset();
+        }
     }
 
-    HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(fileSize.QuadPart));
-    if (!hMem) {
-        CloseHandle(hFile);
-        return nullptr;
-    }
-
-    void* pMem = GlobalLock(hMem);
-    DWORD bytesRead = 0;
-    BOOL ok = pMem && ReadFile(hFile, pMem, static_cast<DWORD>(fileSize.QuadPart), &bytesRead, nullptr);
-    GlobalUnlock(hMem);
-    CloseHandle(hFile);
-
-    if (!ok || bytesRead != static_cast<DWORD>(fileSize.QuadPart)) {
-        GlobalFree(hMem);
-        return nullptr;
-    }
-
-    IStream* stream = nullptr;
-    if (FAILED(CreateStreamOnHGlobal(hMem, TRUE, &stream)) || !stream) {
-        GlobalFree(hMem);
-        return nullptr;
-    }
-
-    std::unique_ptr<Image> img(Image::FromStream(stream));
-    stream->Release();
-    if (!img || img->GetLastStatus() != Ok) return nullptr;
-    return img;
+    if (converter) converter->Release();
+    if (frame) frame->Release();
+    if (decoder) decoder->Release();
+    if (factory) factory->Release();
+    if (SUCCEEDED(co)) CoUninitialize();
+    return bmp;
 }
 
-void CanvasSetInputImage(HWND hwnd, const std::wstring& path) {
+bool CanvasSetInputImage(HWND hwnd, const std::wstring& path) {
     CanvasState* st = reinterpret_cast<CanvasState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    if (!st) return;
+    if (!st) return false;
     st->inputImg = LoadImageWithoutLock(path);
     st->zoom = 1.0f;
     st->panOffset = {0, 0};
     InvalidateRect(hwnd, nullptr, FALSE);
+    return st->inputImg != nullptr;
 }
 
-void CanvasSetOutputImage(HWND hwnd, const std::wstring& path) {
+bool CanvasSetOutputImage(HWND hwnd, const std::wstring& path) {
     CanvasState* st = reinterpret_cast<CanvasState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-    if (!st) return;
+    if (!st) return false;
     st->outputImg = LoadImageWithoutLock(path);
     InvalidateRect(hwnd, nullptr, FALSE);
+    return st->outputImg != nullptr;
 }
 
 void CanvasToggleViewMode(HWND hwnd) {

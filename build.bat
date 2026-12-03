@@ -47,7 +47,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -municode -mwindows -static ^
     src\postprocess.cpp ^
     .cache\build\app.res ^
     -o .cache\build\PhotoRegen.exe ^
-    -lcomctl32 -lcomdlg32 -lshell32 -ldwmapi -luxtheme -ldxgi -lgdiplus -lwinhttp -lole32 -luuid
+    -lcomctl32 -lcomdlg32 -lshell32 -ldwmapi -luxtheme -ldxgi -lgdiplus -lwinhttp -lole32 -luuid -lwindowscodecs
 
 if errorlevel 1 (
     echo [ERROR] g++ compilation failed.
