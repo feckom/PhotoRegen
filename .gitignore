@@ -1,0 +1,17 @@
+# Local caches, build intermediates, and runtime artifacts
+.cache/
+# Downloaded inference backend (sd.exe, CUDA runtime DLLs), fetched automatically
+bin/
+*.exe
+*.obj
+*.o
+*.res
+*.pdb
+*.ilk
+
+# Large model weights
+models/*.gguf
+models/*.safetensors
+models/*.bin
+models/*.ckpt
+models/*.pt

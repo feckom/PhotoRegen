@@ -1,0 +1,44 @@
+{
+  "models": [
+    {
+      "id": "flux1-dev-q4k",
+      "name": "FLUX.1-dev (GGUF Q4_K)",
+      "filename": "flux1-dev-q4_k.gguf",
+      "url": "https://huggingface.co/leejet/FLUX.1-dev-gguf/resolve/main/flux1-dev-q4_k.gguf",
+      "supports_controlnet": true,
+      "default_steps": 20,
+      "default_cfg": 1.0,
+      "default_denoise": 0.35,
+      "vae_filename": "ae.safetensors",
+      "vae_url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
+      "clip_l_filename": "clip_l.safetensors",
+      "clip_l_url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
+      "t5xxl_filename": "t5xxl_fp8_e4m3fn.safetensors",
+      "t5xxl_url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors"
+    },
+    {
+      "id": "z-image-turbo",
+      "name": "Z-Image-Turbo (GGUF Q4_K)",
+      "filename": "z_image_turbo-Q4_K.gguf",
+      "url": "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/main/z_image_turbo-Q4_K.gguf",
+      "supports_controlnet": false,
+      "default_steps": 8,
+      "default_cfg": 1.0,
+      "default_denoise": 0.35,
+      "vae_filename": "ae.safetensors",
+      "vae_url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/main/split_files/vae/ae.safetensors",
+      "llm_filename": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "llm_url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+    },
+    {
+      "id": "sdxl-turbo",
+      "name": "SDXL Turbo (FP16 checkpoint)",
+      "filename": "sd_xl_turbo_1.0_fp16.safetensors",
+      "url": "https://huggingface.co/stabilityai/sdxl-turbo/resolve/main/sd_xl_turbo_1.0_fp16.safetensors",
+      "supports_controlnet": true,
+      "default_steps": 6,
+      "default_cfg": 1.0,
+      "default_denoise": 0.25
+    }
+  ]
+}
