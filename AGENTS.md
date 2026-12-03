@@ -35,4 +35,4 @@ Native Windows 11 Win32 C++17/C++20 desktop application for local AI image rebui
 ## Workflow
 - Read `SESSION_MEMORY.md` at session start; update it after finishing work.
 - Record every user-visible change in `CHANGELOG.md`.
-- Commit after each finished change: `autocommit.bat "message"` (`build.bat` also commits on success).
+- ALWAYS commit after every change, including docs-only edits, without being asked: `autocommit.bat "message"` (`build.bat` also commits on success).
