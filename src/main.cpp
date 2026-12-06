@@ -184,7 +184,9 @@ static bool FileExistsW(const std::wstring& path) {
 static void PostLog(const std::wstring& msg) {
     if (!g_hMain) return;
     auto* p = new std::wstring(msg);
-    PostMessageW(g_hMain, WM_APP_LOG, 0, reinterpret_cast<LPARAM>(p));
+    if (!PostMessageW(g_hMain, WM_APP_LOG, 0, reinterpret_cast<LPARAM>(p))) {
+        delete p;
+    }
 }
 
 static void AppendLog(const std::wstring& msg) {
@@ -328,6 +330,7 @@ static void OnSaveOutput() {
 // Downloads the inference backend (if missing) and every file of the selected model
 // (if missing). Runs in a worker thread; when generateAfter is set, Generate runs once it succeeds.
 static void StartDownloadJob(bool generateAfter) {
+    if (g_isBusy) return;
     int idx = static_cast<int>(SendMessageW(g_hModelCombo, CB_GETCURSEL, 0, 0));
     if (idx < 0 || idx >= static_cast<int>(g_models.size())) return;
     ModelEntry m = g_models[idx];
@@ -364,7 +367,9 @@ static void StartDownloadJob(bool generateAfter) {
         }
 
         auto* res = new std::pair<bool, std::wstring>(ok, err);
-        PostMessageW(g_hMain, WM_APP_DOWNLOAD_DONE, 0, reinterpret_cast<LPARAM>(res));
+        if (!PostMessageW(g_hMain, WM_APP_DOWNLOAD_DONE, 0, reinterpret_cast<LPARAM>(res))) {
+            delete res;
+        }
     }).detach();
 }
 
@@ -408,7 +413,9 @@ static void OnPostLast() {
         std::wstring err;
         bool ok = PostProcessImage(src, dst, upscale, smooth, err);
         auto* res = new std::pair<bool, std::wstring>(ok, ok ? dst : err);
-        PostMessageW(g_hMain, WM_APP_INFERENCE_DONE, 0, reinterpret_cast<LPARAM>(res));
+        if (!PostMessageW(g_hMain, WM_APP_INFERENCE_DONE, 0, reinterpret_cast<LPARAM>(res))) {
+            delete res;
+        }
     }).detach();
 }
 
@@ -442,6 +449,7 @@ static void OnCopyLog() {
 }
 
 static void OnGenerate() {
+    if (g_isBusy) return;
     int idx = static_cast<int>(SendMessageW(g_hModelCombo, CB_GETCURSEL, 0, 0));
     if (idx < 0 || idx >= static_cast<int>(g_models.size())) return;
     ModelEntry m = g_models[idx];
@@ -450,6 +458,10 @@ static void OnGenerate() {
     GetWindowTextW(g_hEditInput, inputBuf, MAX_PATH);
     if (wcslen(inputBuf) == 0) {
         MessageBoxW(g_hMain, L"Please select an input image first.", L"PhotoRegen", MB_ICONWARNING);
+        return;
+    }
+    if (!FileExistsW(inputBuf)) {
+        MessageBoxW(g_hMain, L"The selected input image file does not exist.", L"PhotoRegen", MB_ICONWARNING);
         return;
     }
 
@@ -482,6 +494,9 @@ static void OnGenerate() {
     GetWindowTextW(g_hEditSteps, tmpBuf, 64);
     p.steps = std::max(1, _wtoi(tmpBuf));
     GetWindowTextW(g_hEditCfg, tmpBuf, 64);
+    for (wchar_t* ch = tmpBuf; *ch; ++ch) {
+        if (*ch == L',') *ch = L'.';
+    }
     p.cfgScale = _wtof(tmpBuf);
     GetWindowTextW(g_hEditSeed, tmpBuf, 64);
     p.seed = _wtoi64(tmpBuf);
@@ -544,7 +559,9 @@ static void OnGenerate() {
             }
         }
         auto* res = new std::pair<bool, std::wstring>(ok, ok ? resultPath : err);
-        PostMessageW(g_hMain, WM_APP_INFERENCE_DONE, 0, reinterpret_cast<LPARAM>(res));
+        if (!PostMessageW(g_hMain, WM_APP_INFERENCE_DONE, 0, reinterpret_cast<LPARAM>(res))) {
+            delete res;
+        }
     }).detach();
 }
 
@@ -620,6 +637,7 @@ static void CreateUI(HWND hwnd) {
 
     g_hCanvas = CreateImageCanvas(hwnd, IDC_CANVAS_PANEL, 338, 8, 600, 480);
     g_hLog = makeCtrl(L"EDIT", L"", WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL, 338, 496, 600, 140, IDC_LOG_EDIT);
+    SendMessageW(g_hLog, EM_SETLIMITTEXT, 0, 0);
     g_hProgress = makeCtrl(PROGRESS_CLASSW, L"", 0, 8, 640, 220, 20, IDC_PROGRESS_BAR);
     SendMessageW(g_hProgress, PBM_SETRANGE, 0, MAKELPARAM(0, 100));
     // Themed progress bars ignore PBM_SETBARCOLOR, so disable the theme for this control.
@@ -803,6 +821,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM l
         return TRUE;
     }
     case WM_DESTROY:
+        g_cancelFlag = true;
         PostQuitMessage(0);
         return 0;
     }

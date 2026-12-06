@@ -17,6 +17,26 @@ static bool FileExistsW(const std::wstring& path) {
     return (attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY));
 }
 
+// Sanitizes a prompt for CreateProcessW double-quoted arguments:
+// replaces newlines with spaces, removes embedded quotes, and avoids trailing backslash escaping the closing quote.
+static std::wstring SanitizeArg(const std::wstring& s) {
+    std::wstring out;
+    out.reserve(s.size());
+    for (wchar_t ch : s) {
+        if (ch == L'\r' || ch == L'\n') {
+            out.push_back(L' ');
+        } else if (ch == L'"') {
+            out.push_back(L'\'');
+        } else {
+            out.push_back(ch);
+        }
+    }
+    while (!out.empty() && out.back() == L'\\') {
+        out.pop_back();
+    }
+    return out;
+}
+
 bool RunInferenceSubprocess(
     const InferenceParams& params,
     std::atomic<bool>& cancelFlag,
@@ -26,7 +46,7 @@ bool RunInferenceSubprocess(
 ) {
     if (!FileExistsW(params.sdExePath)) {
         outError = L"Inference binary not found at: " + params.sdExePath +
-                   L"\r\nPlace stable-diffusion.cpp (sd.exe) in .cache\\bin\\sd.exe";
+                   L"\r\nPlace stable-diffusion.cpp (sd.exe) in bin\\sd.exe";
         return false;
     }
 
@@ -51,8 +71,8 @@ bool RunInferenceSubprocess(
     if (!params.llmPath.empty())   cmd << L" --llm \"" << params.llmPath << L"\"";
     cmd << L" -i \"" << params.inputImagePath << L"\""
         << L" -o \"" << params.outputImagePath << L"\""
-        << L" -p \"" << params.positivePrompt << L"\""
-        << L" -n \"" << params.negativePrompt << L"\""
+        << L" -p \"" << SanitizeArg(params.positivePrompt) << L"\""
+        << L" -n \"" << SanitizeArg(params.negativePrompt) << L"\""
         << L" --strength " << std::fixed << std::setprecision(2) << params.denoiseStrength
         << L" --steps " << params.steps
         << L" --sampling-method " << params.samplingMethod
@@ -111,24 +131,7 @@ bool RunInferenceSubprocess(
     std::string lineAccum;
     DWORD bytesRead = 0;
 
-    while (true) {
-        if (cancelFlag.load()) {
-            TerminateProcess(pi.hProcess, 1);
-            outError = L"Inference cancelled by user.";
-            break;
-        }
-
-        DWORD avail = 0;
-        if (!PeekNamedPipe(hReadPipe, nullptr, 0, nullptr, &avail, nullptr)) break;
-        if (avail == 0) {
-            if (WaitForSingleObject(pi.hProcess, 50) == WAIT_OBJECT_0) break;
-            continue;
-        }
-
-        if (!ReadFile(hReadPipe, buf, sizeof(buf) - 1, &bytesRead, nullptr) || bytesRead == 0) break;
-        buf[bytesRead] = '\0';
-        lineAccum += buf;
-
+    auto processLines = [&](bool flushAll) {
         size_t nl;
         while ((nl = lineAccum.find_first_of("\r\n")) != std::string::npos) {
             std::string line = lineAccum.substr(0, nl);
@@ -147,7 +150,41 @@ bool RunInferenceSubprocess(
                 }
             }
         }
+        if (flushAll && !lineAccum.empty()) {
+            if (onLog) onLog(Utf8ToWide(lineAccum));
+            lineAccum.clear();
+        }
+    };
+
+    while (true) {
+        if (cancelFlag.load()) {
+            TerminateProcess(pi.hProcess, 1);
+            outError = L"Inference cancelled by user.";
+            break;
+        }
+
+        DWORD avail = 0;
+        if (!PeekNamedPipe(hReadPipe, nullptr, 0, nullptr, &avail, nullptr)) break;
+        if (avail == 0) {
+            if (WaitForSingleObject(pi.hProcess, 50) == WAIT_OBJECT_0) {
+                // Drain any remaining bytes written just before the process exited.
+                while (PeekNamedPipe(hReadPipe, nullptr, 0, nullptr, &avail, nullptr) && avail > 0) {
+                    if (!ReadFile(hReadPipe, buf, sizeof(buf) - 1, &bytesRead, nullptr) || bytesRead == 0) break;
+                    buf[bytesRead] = '\0';
+                    lineAccum += buf;
+                    processLines(false);
+                }
+                break;
+            }
+            continue;
+        }
+
+        if (!ReadFile(hReadPipe, buf, sizeof(buf) - 1, &bytesRead, nullptr) || bytesRead == 0) break;
+        buf[bytesRead] = '\0';
+        lineAccum += buf;
+        processLines(false);
     }
+    processLines(true);
 
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD exitCode = 1;

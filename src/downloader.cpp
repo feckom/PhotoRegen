@@ -90,6 +90,14 @@ bool DownloadFileWinHttp(
     DWORD statusCode = 0;
     DWORD statusSize = sizeof(statusCode);
     WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX);
+    if (statusCode == 416 && resumeOffset > 0) {
+        // Stale or oversized .part file: delete it and retry from byte 0.
+        WinHttpCloseHandle(hRequest);
+        WinHttpCloseHandle(hConnect);
+        WinHttpCloseHandle(hSession);
+        DeleteFileW(tempPath.c_str());
+        return DownloadFileWinHttp(url, destPath, cancelFlag, onProgress, outError);
+    }
     if (statusCode < 200 || statusCode >= 300) {
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
@@ -144,6 +152,11 @@ bool DownloadFileWinHttp(
         if (bytesRead == 0) break;
 
         ofs.write(buffer.data(), bytesRead);
+        if (!ofs) {
+            ok = false;
+            outError = L"Failed to write to disk (disk full or I/O error): " + tempPath;
+            break;
+        }
         downloaded += bytesRead;
         if (onProgress) onProgress(downloaded, totalBytes);
     }

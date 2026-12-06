@@ -34,6 +34,10 @@ static void SmoothInPlace(Bitmap& bmp) {
     if (bmp.LockBits(&rect, ImageLockModeRead | ImageLockModeWrite, PixelFormat32bppARGB, &data) != Ok) return;
 
     const int stride = data.Stride;
+    if (stride <= 0) {
+        bmp.UnlockBits(&data);
+        return;
+    }
     std::vector<BYTE> src(static_cast<size_t>(stride) * h);
     auto* base = static_cast<BYTE*>(data.Scan0);
     for (int y = 0; y < h; ++y) {
@@ -85,6 +89,10 @@ bool PostProcessImage(
         const int w = static_cast<int>(src.GetWidth());
         const int h = static_cast<int>(src.GetHeight());
         work = std::make_unique<Bitmap>(w, h, PixelFormat32bppARGB);
+        if (work->GetLastStatus() != Ok) {
+            outError = L"Not enough memory to decode image.";
+            return false;
+        }
         Graphics g(work.get());
         g.DrawImage(&src, 0, 0, w, h);
     }

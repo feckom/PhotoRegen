@@ -63,6 +63,10 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         GetClientRect(hwnd, &rc);
         int w = rc.right - rc.left;
         int h = rc.bottom - rc.top;
+        if (!st || w <= 0 || h <= 0) {
+            EndPaint(hwnd, &ps);
+            return 0;
+        }
 
         Bitmap backBuffer(w, h, PixelFormat32bppPARGB);
         Graphics g(&backBuffer);
@@ -134,8 +138,10 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
     }
     case WM_LBUTTONDOWN: {
-        int x = LOWORD(lParam);
-        int y = HIWORD(lParam);
+        if (!st) return 0;
+        SetFocus(hwnd);
+        int x = static_cast<short>(LOWORD(lParam));
+        int y = static_cast<short>(HIWORD(lParam));
         RECT rc;
         GetClientRect(hwnd, &rc);
         if (st->mode == CanvasViewMode::SplitSlider) {
@@ -152,6 +158,7 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
     }
     case WM_MOUSEMOVE: {
+        if (!st) return 0;
         int x = static_cast<short>(LOWORD(lParam));
         int y = static_cast<short>(HIWORD(lParam));
         if (st->draggingSplit) {
@@ -169,12 +176,14 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
     }
     case WM_LBUTTONUP: {
+        if (!st) return 0;
         st->draggingSplit = false;
         st->panning = false;
         ReleaseCapture();
         return 0;
     }
     case WM_MOUSEWHEEL: {
+        if (!st) return 0;
         short delta = GET_WHEEL_DELTA_WPARAM(wParam);
         float factor = (delta > 0) ? 1.1f : 0.9f;
         st->zoom = std::clamp(st->zoom * factor, 0.25f, 8.0f);
@@ -182,6 +191,7 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         return 0;
     }
     case WM_RBUTTONDBLCLK: {
+        if (!st) return 0;
         st->zoom = 1.0f;
         st->panOffset = {0, 0};
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -238,8 +248,11 @@ static std::unique_ptr<Image> LoadImageWithoutLock(const std::wstring& path) {
         BitmapData data = {};
         Rect rect(0, 0, static_cast<INT>(w), static_cast<INT>(h));
         if (bmp->LockBits(&rect, ImageLockModeWrite, PixelFormat32bppPARGB, &data) == Ok) {
-            const HRESULT hr = converter->CopyPixels(nullptr, data.Stride, data.Stride * h,
-                                                     static_cast<BYTE*>(data.Scan0));
+            const HRESULT hr = (data.Stride > 0)
+                ? converter->CopyPixels(nullptr, static_cast<UINT>(data.Stride),
+                                        static_cast<UINT>(data.Stride) * h,
+                                        static_cast<BYTE*>(data.Scan0))
+                : E_FAIL;
             bmp->UnlockBits(&data);
             if (FAILED(hr)) bmp.reset();
         } else {
