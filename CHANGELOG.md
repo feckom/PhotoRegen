@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-06
+### Fixed
+- Inference subprocess now drains remaining stdout/stderr output on exit so final error lines are not lost, and sanitizes quotes/newlines in prompts passed to `sd.exe`.
+- Downloader recovers from HTTP 416 (stale `.part` file) by restarting from byte 0, and checks for disk write errors.
+- Image canvas now focuses on click so mouse-wheel zoom works, guards against minimized (0x0) paint, and validates bitmap stride.
+- Main window cancels running inference/downloads on close (no zombie `sd.exe`), removes the 30 KB log console limit, accepts `,` as decimal separator in CFG, and validates that the input image exists before launching `sd.exe`.
+- Post-processing checks bitmap allocation status and stride validity.
+
 ## 2026-12-03
 ### Fixed
 - Input image is decoded with WIC (adds WEBP support); decoding failures are written to the log.

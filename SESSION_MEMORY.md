@@ -6,3 +6,7 @@ Read at the start of a session, update at the end. Architecture is in `AGENTS.md
 - Done: two-panel view, red progress bar, bold Generate button, local git, auto-commit, changelog.
 - Built successfully into PhotoRegen.exe. Pending: visual check of the UI by the user.
 - Reported: input image not shown after loading. Switched loader to WIC; user confirmation pending.
+
+## 2026-12-06
+- Audited codebase and fixed bugs in `inference.cpp`, `downloader.cpp`, `image_canvas.cpp`, `main.cpp`, and `postprocess.cpp`.
+- Built cleanly with zero warnings into `PhotoRegen.exe` and committed.
