@@ -4,9 +4,9 @@
 #include <fstream>
 #include <vector>
 
-// Sťahovanie cez WinHTTP s pokračovaním z čiastočného súboru (.part).
-// Ak server podporuje HTTP Range (206), pokračuje sa od poslednej uloženej pozície;
-// inak (200) sa súbor sťahuje od začiatku.
+// Downloads via WinHTTP, resuming from a partial file (.part).
+// If the server supports HTTP Range (206), the download resumes from the last saved position;
+// otherwise (200) the file is downloaded from the beginning.
 bool DownloadFileWinHttp(
     const std::wstring& url,
     const std::wstring& destPath,
@@ -30,7 +30,7 @@ bool DownloadFileWinHttp(
 
     std::wstring tempPath = destPath + L".part";
 
-    // Zistí, koľko bajtov už máme z predchádzajúceho pokusu.
+    // Determine how many bytes we already have from a previous attempt.
     uint64_t resumeOffset = 0;
     {
         WIN32_FILE_ATTRIBUTE_DATA fad = {};
@@ -45,7 +45,7 @@ bool DownloadFileWinHttp(
         return false;
     }
 
-    // resolve, connect, send, receive — receive timeout 120 s, aby pomalé CDN spojenie nepadalo.
+    // resolve, connect, send, receive - 120 s receive timeout so a slow CDN connection is not dropped.
     WinHttpSetTimeouts(hSession, 30000, 30000, 30000, 120000);
 
     HINTERNET hConnect = WinHttpConnect(hSession, host, uc.nPort, 0);
@@ -83,7 +83,7 @@ bool DownloadFileWinHttp(
         WinHttpCloseHandle(hRequest);
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        outError = L"HTTP request failed (error " + std::to_wstring(err) + L"). Skontroluj sieť alebo URL.";
+        outError = L"HTTP request failed (error " + std::to_wstring(err) + L"). Check your network connection or the URL.";
         return false;
     }
 
@@ -106,7 +106,7 @@ bool DownloadFileWinHttp(
         return false;
     }
 
-    // 206 = server pokračuje od Range; 200 = posiela celý súbor, začíname od nuly.
+    // 206 = server resumes from the Range; 200 = server sends the whole file, starting from zero.
     bool partial = (statusCode == 206);
     if (!partial) resumeOffset = 0;
 
@@ -136,7 +136,7 @@ bool DownloadFileWinHttp(
         if (!WinHttpQueryDataAvailable(hRequest, &bytesAvail)) {
             ok = false;
             outError = L"WinHttpQueryDataAvailable failed (error " + std::to_wstring(GetLastError()) +
-                       L") at " + std::to_wstring(downloaded) + L" bytes. Spusti sťahovanie znova – pokračuje sa z .part súboru.";
+                       L") at " + std::to_wstring(downloaded) + L" bytes. Start the download again - it resumes from the .part file.";
             break;
         }
         if (bytesAvail == 0) break;
@@ -146,7 +146,7 @@ bool DownloadFileWinHttp(
         if (!WinHttpReadData(hRequest, buffer.data(), toRead, &bytesRead)) {
             ok = false;
             outError = L"WinHttpReadData failed (error " + std::to_wstring(GetLastError()) +
-                       L") at " + std::to_wstring(downloaded) + L" bytes. Spusti sťahovanie znova – pokračuje sa z .part súboru.";
+                       L") at " + std::to_wstring(downloaded) + L" bytes. Start the download again - it resumes from the .part file.";
             break;
         }
         if (bytesRead == 0) break;
@@ -167,13 +167,13 @@ bool DownloadFileWinHttp(
     WinHttpCloseHandle(hSession);
 
     if (cancelFlag.load()) {
-        // Čiastočný súbor necháme, aby sa dal neskôr dokončiť.
+        // Keep the partial file so the download can be finished later.
         outError = L"Download cancelled.";
         return false;
     }
 
     if (!ok) {
-        // .part ponechávame, sťahovanie sa dá zopakovať od uloženej pozície.
+        // Keep the .part file; the download can be retried from the saved position.
         return false;
     }
 

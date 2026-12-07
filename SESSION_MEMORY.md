@@ -13,4 +13,5 @@ Read at the start of a session, update at the end. Architecture is in `AGENTS.md
 
 ## 2026-12-07
 - Source and target images now have separate zoom/pan state (`image_canvas.cpp`). Wheel zooms the image under the cursor, drag pans it, right double-click resets it. Built and committed.
-- Published-project prep: added README, docs/architecture.md, screenshot, tightened .gitignore. No secrets found in tracked files. No LICENSE chosen yet. Repo publishing to GitHub (private) in progress.
+- Published-project prep: added README, docs/architecture.md, screenshot, tightened .gitignore. No secrets found in tracked files. Repo: https://github.com/feckom/PhotoRegen (private).
+- Localization pass: only Slovak left in source was in `downloader.cpp`; now English. Added MIT `LICENSE` (holder: feckom). Third-party licenses (ggml MIT, CUDA EULA, model weights) noted in README.

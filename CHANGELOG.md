@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 (localization and license)
+### Changed
+- Remaining Slovak comments and error messages in the downloader are now English.
+### Added
+- MIT License (`LICENSE`), with third-party licenses documented in `README.md`.
+
 ## 2026-12-07 (documentation)
 ### Added
 - `README.md` with features, stack, installation, configuration, usage, screenshot, and known limitations.

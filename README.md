@@ -155,10 +155,8 @@ Screenshots are stored in [`docs/screenshots/`](docs/screenshots/).
 - **Not yet verified end to end in this release.** The build and launch were checked, but a
   full generation run was not part of the publishing check because the model weights are
   several gigabytes and were not downloaded.
-- **Some messages are in Slovak.** Parts of the download and status text are not yet
-  translated.
-- **No license file yet.** The project has no license. Until one is added, all rights are
-  reserved by the author.
+- **Third-party output stays in its original language.** Messages printed by `sd.exe` and
+  other external tools are shown as the tools emit them.
 
 ## Project structure
 
@@ -173,6 +171,20 @@ PhotoRegen/
 ├── AGENTS.md            contributor and workflow notes
 └── CHANGELOG.md         user-visible changes
 ```
+
+## License
+
+PhotoRegen is released under the [MIT License](LICENSE). Copyright (c) 2026 feckom.
+
+Third-party components keep their own licenses:
+
+- **Inference backend** (`stable-diffusion.cpp`, downloaded into `bin\` at runtime). It
+  bundles ggml (MIT), and libwebp, libwebm, and CUTLASS (BSD-style). Their notices ship next
+  to the binaries in `bin\`.
+- **CUDA runtime DLLs** (downloaded with the backend) are governed by the NVIDIA CUDA EULA.
+- **AI model weights and companion files** (downloaded from Hugging Face) are *not* covered by
+  the MIT License. Each model has its own license, often with non-commercial or attribution
+  terms. Check the model card on its Hugging Face page before use or redistribution.
 
 ## Contributing
 
