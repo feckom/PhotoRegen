@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-07
+### Changed
+- Source and target images have independent zoom and pan. Mouse wheel zooms, dragging pans, and double-clicking the right mouse button resets only the image under the cursor (or clicked).
+
 ## 2026-12-06
 ### Fixed
 - Inference subprocess now drains remaining stdout/stderr output on exit so final error lines are not lost, and sanitizes quotes/newlines in prompts passed to `sd.exe`.
