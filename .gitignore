@@ -1,17 +1,47 @@
 # Local caches, build intermediates, and runtime artifacts
 .cache/
+*.log
+
 # Downloaded inference backend (sd.exe, CUDA runtime DLLs), fetched automatically
 bin/
+
+# Compiled binaries and build intermediates
 *.exe
 *.obj
 *.o
 *.res
 *.pdb
 *.ilk
+*.dll
+*.lib
+*.exp
 
-# Large model weights
+# Large model weights and partial downloads (anywhere in the tree)
 models/*.gguf
 models/*.safetensors
 models/*.bin
 models/*.ckpt
 models/*.pt
+*.gguf
+*.safetensors
+*.ckpt
+*.part
+
+# Editor and OS files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+desktop.ini
+
+# Secrets and private configuration
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.token
+secrets.*
+credentials.*

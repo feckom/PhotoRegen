@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-07 (documentation)
+### Added
+- `README.md` with features, stack, installation, configuration, usage, screenshot, and known limitations.
+- `docs/architecture.md` with the component map, data flow, portability rules, and threading model.
+- `docs/screenshots/main-window.png`, captured from the running application.
+### Changed
+- `.gitignore` covers DLLs, `*.part` downloads, weights anywhere in the tree, editor folders, and common secret file names.
+
 ## 2026-12-07
 ### Changed
 - Source and target images have independent zoom and pan. Mouse wheel zooms, dragging pans, and double-clicking the right mouse button resets only the image under the cursor (or clicked).
