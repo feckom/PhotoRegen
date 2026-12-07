@@ -6,21 +6,29 @@
 
 using namespace Gdiplus;
 
+// Each image (0 = source/input, 1 = target/output) keeps its own zoom and pan.
+struct PanelView {
+    float zoom = 1.0f;
+    POINT pan = {0, 0};
+};
+
+enum PanelIndex { PANEL_INPUT = 0, PANEL_OUTPUT = 1 };
+
 struct CanvasState {
     std::unique_ptr<Image> inputImg;
     std::unique_ptr<Image> outputImg;
     CanvasViewMode mode = CanvasViewMode::SideBySide;
     float splitRatio = 0.5f;
     bool draggingSplit = false;
-    float zoom = 1.0f;
-    POINT panOffset = {0, 0};
+    PanelView views[2];
+    int activePanel = PANEL_INPUT;   // panel that is being dragged (pan)
     bool panning = false;
     POINT lastMouse = {0, 0};
 };
 
 static const wchar_t* CANVAS_CLASS = L"PhotoRegenImageCanvas";
 
-static void DrawFitImage(Graphics& g, Image* img, const RectF& targetRect, float zoom, POINT pan) {
+static void DrawFitImage(Graphics& g, Image* img, const RectF& targetRect, const PanelView& view) {
     if (!img) return;
     UINT iw = img->GetWidth();
     UINT ih = img->GetHeight();
@@ -28,16 +36,25 @@ static void DrawFitImage(Graphics& g, Image* img, const RectF& targetRect, float
 
     float scaleX = targetRect.Width / static_cast<float>(iw);
     float scaleY = targetRect.Height / static_cast<float>(ih);
-    float scale = std::min(scaleX, scaleY) * zoom;
+    float scale = std::min(scaleX, scaleY) * view.zoom;
 
     float dw = iw * scale;
     float dh = ih * scale;
-    float dx = targetRect.X + (targetRect.Width - dw) * 0.5f + static_cast<float>(pan.x);
-    float dy = targetRect.Y + (targetRect.Height - dh) * 0.5f + static_cast<float>(pan.y);
+    float dx = targetRect.X + (targetRect.Width - dw) * 0.5f + static_cast<float>(view.pan.x);
+    float dy = targetRect.Y + (targetRect.Height - dh) * 0.5f + static_cast<float>(view.pan.y);
 
     // Bilinear is fast and stable for large photos; bicubic on big downscales can produce broken tiles.
     g.SetInterpolationMode(InterpolationModeHighQualityBilinear);
     g.DrawImage(img, dx, dy, dw, dh);
+}
+
+// Returns the panel under client-x position: left/first half is the input, the rest is the output.
+static int PanelAtX(const CanvasState* st, int x, int clientWidth) {
+    if (st->mode == CanvasViewMode::SplitSlider) {
+        float splitX = clientWidth * st->splitRatio;
+        return (x < splitX) ? PANEL_INPUT : PANEL_OUTPUT;
+    }
+    return (x < clientWidth * 0.5f) ? PANEL_INPUT : PANEL_OUTPUT;
 }
 
 static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -84,11 +101,11 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             RectF rightRect(halfW + 4.0f, 4.0f, halfW - 8.0f, static_cast<float>(h) - 8.0f);
 
             g.SetClip(leftRect);
-            DrawFitImage(g, st->inputImg.get(), leftRect, st->zoom, st->panOffset);
+            DrawFitImage(g, st->inputImg.get(), leftRect, st->views[PANEL_INPUT]);
             g.ResetClip();
 
             g.SetClip(rightRect);
-            DrawFitImage(g, st->outputImg.get(), rightRect, st->zoom, st->panOffset);
+            DrawFitImage(g, st->outputImg.get(), rightRect, st->views[PANEL_OUTPUT]);
             g.ResetClip();
 
             StringFormat fmt;
@@ -115,12 +132,13 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
 
             RectF leftClip(0.0f, 0.0f, splitX, static_cast<float>(h));
             g.SetClip(leftClip);
-            DrawFitImage(g, st->inputImg.get(), fullRect, st->zoom, st->panOffset);
+            DrawFitImage(g, st->inputImg.get(), fullRect, st->views[PANEL_INPUT]);
             g.ResetClip();
 
             RectF rightClip(splitX, 0.0f, static_cast<float>(w) - splitX, static_cast<float>(h));
             g.SetClip(rightClip);
-            DrawFitImage(g, st->outputImg ? st->outputImg.get() : st->inputImg.get(), fullRect, st->zoom, st->panOffset);
+            DrawFitImage(g, st->outputImg ? st->outputImg.get() : st->inputImg.get(), fullRect,
+                         st->outputImg ? st->views[PANEL_OUTPUT] : st->views[PANEL_INPUT]);
             g.ResetClip();
 
             Pen splitPen(Color(255, 0, 160, 255), 2.0f);
@@ -144,14 +162,17 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         int y = static_cast<short>(HIWORD(lParam));
         RECT rc;
         GetClientRect(hwnd, &rc);
+        int cw = rc.right - rc.left;
         if (st->mode == CanvasViewMode::SplitSlider) {
-            float splitX = (rc.right - rc.left) * st->splitRatio;
+            float splitX = cw * st->splitRatio;
             if (std::abs(x - splitX) < 12.0f) {
                 st->draggingSplit = true;
                 SetCapture(hwnd);
                 return 0;
             }
         }
+        // Clicking an image selects it: dragging pans only that image.
+        st->activePanel = PanelAtX(st, x, cw);
         st->panning = true;
         st->lastMouse = {x, y};
         SetCapture(hwnd);
@@ -168,8 +189,9 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
             st->splitRatio = std::clamp(static_cast<float>(x) / static_cast<float>(w), 0.05f, 0.95f);
             InvalidateRect(hwnd, nullptr, FALSE);
         } else if (st->panning) {
-            st->panOffset.x += (x - st->lastMouse.x);
-            st->panOffset.y += (y - st->lastMouse.y);
+            PanelView& view = st->views[st->activePanel];
+            view.pan.x += (x - st->lastMouse.x);
+            view.pan.y += (y - st->lastMouse.y);
             st->lastMouse = {x, y};
             InvalidateRect(hwnd, nullptr, FALSE);
         }
@@ -186,14 +208,26 @@ static LRESULT CALLBACK CanvasWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if (!st) return 0;
         short delta = GET_WHEEL_DELTA_WPARAM(wParam);
         float factor = (delta > 0) ? 1.1f : 0.9f;
-        st->zoom = std::clamp(st->zoom * factor, 0.25f, 8.0f);
+        // Wheel lParam is in screen coordinates; zoom the image under the cursor.
+        POINT pt = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+        ScreenToClient(hwnd, &pt);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        int panel = PanelAtX(st, pt.x, rc.right - rc.left);
+        PanelView& view = st->views[panel];
+        view.zoom = std::clamp(view.zoom * factor, 0.25f, 8.0f);
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
     case WM_RBUTTONDBLCLK: {
         if (!st) return 0;
-        st->zoom = 1.0f;
-        st->panOffset = {0, 0};
+        int x = static_cast<short>(LOWORD(lParam));
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        // Reset only the image that was double-clicked.
+        PanelView& view = st->views[PanelAtX(st, x, rc.right - rc.left)];
+        view.zoom = 1.0f;
+        view.pan = {0, 0};
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
@@ -272,8 +306,7 @@ bool CanvasSetInputImage(HWND hwnd, const std::wstring& path) {
     CanvasState* st = reinterpret_cast<CanvasState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!st) return false;
     st->inputImg = LoadImageWithoutLock(path);
-    st->zoom = 1.0f;
-    st->panOffset = {0, 0};
+    st->views[PANEL_INPUT] = PanelView{};
     InvalidateRect(hwnd, nullptr, FALSE);
     return st->inputImg != nullptr;
 }
@@ -282,6 +315,7 @@ bool CanvasSetOutputImage(HWND hwnd, const std::wstring& path) {
     CanvasState* st = reinterpret_cast<CanvasState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!st) return false;
     st->outputImg = LoadImageWithoutLock(path);
+    st->views[PANEL_OUTPUT] = PanelView{};
     InvalidateRect(hwnd, nullptr, FALSE);
     return st->outputImg != nullptr;
 }
